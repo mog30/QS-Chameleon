@@ -5,6 +5,7 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -20,6 +21,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
@@ -35,13 +37,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.mog30.qschameleon.core.config.BlurMode
 import com.mog30.qschameleon.core.config.ModuleConfig
 import com.mog30.qschameleon.core.config.SkinId
 import com.mog30.qschameleon.core.config.TintMode
 import com.mog30.qschameleon.data.ConfigRepository
 import com.mog30.qschameleon.data.FrameworkStatus
 import com.mog30.qschameleon.hook.compat.OneUiEnvironment
+import com.mog30.qschameleon.ui.components.ColorPickerSection
 import com.mog30.qschameleon.ui.theme.QsChameleonTheme
+import java.util.Locale
 import kotlin.math.roundToInt
 
 class MainActivity : ComponentActivity() {
@@ -63,6 +68,7 @@ class MainActivity : ComponentActivity() {
                     status = status,
                     env = env,
                     onUpdate = repository::update,
+                    onResetDefaults = repository::resetToPixelDefaults,
                     onResetSafeMode = repository::resetSafeMode,
                     onRestartSystemUi = repository::restartSystemUi
                 )
@@ -78,6 +84,7 @@ private fun DashboardScreen(
     status: FrameworkStatus,
     env: OneUiEnvironment,
     onUpdate: ((ModuleConfig) -> ModuleConfig) -> Unit,
+    onResetDefaults: () -> Unit,
     onResetSafeMode: () -> Unit,
     onRestartSystemUi: () -> Boolean
 ) {
@@ -96,14 +103,13 @@ private fun DashboardScreen(
         ) {
             StatusCard(status = status, env = env)
 
-            SectionCard(title = "Core") {
+            SectionCard(title = "Core & Skin Engine") {
                 SwitchRow(
-                    title = "Enable module",
+                    title = "Enable QS-Chameleon",
                     checked = config.moduleEnabled,
                     onCheckedChange = { enabled -> onUpdate { it.copy(moduleEnabled = enabled) } }
                 )
-                Spacer(Modifier.height(8.dp))
-                Text("Skin engine", style = MaterialTheme.typography.labelLarge)
+                Text("Active skin", style = MaterialTheme.typography.labelLarge)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(
                         selected = config.skinId == SkinId.PIXEL,
@@ -117,42 +123,191 @@ private fun DashboardScreen(
                         label = { Text("ColorOS Glass (Stage 4)") }
                     )
                 }
+                OutlinedButton(
+                    onClick = {
+                        onResetDefaults()
+                        Toast.makeText(context, "Restored Pixel 1:1 defaults", Toast.LENGTH_SHORT).show()
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Reset to Pixel 1:1 Defaults")
+                }
             }
 
-            SectionCard(title = "Backdrop Blur & Tint (Stage 2 Skeleton)") {
-                SwitchRow(
-                    title = "Override shade blur",
-                    checked = config.blur.enabled,
-                    onCheckedChange = { enabled ->
-                        onUpdate { it.copy(blur = it.blur.copy(enabled = enabled)) }
+            SectionCard(title = "Backdrop Blur") {
+                Text("Blur mode", style = MaterialTheme.typography.labelLarge)
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    ChipOption("Pixel Blur", config.blur.mode == BlurMode.PIXEL) {
+                        onUpdate { it.copy(blur = it.blur.copy(mode = BlurMode.PIXEL)) }
                     }
-                )
-                Text("Max blur radius: ${config.blur.maxRadiusPx} px")
-                Slider(
-                    value = config.blur.maxRadiusPx.toFloat(),
-                    onValueChange = { v ->
-                        onUpdate { it.copy(blur = it.blur.copy(maxRadiusPx = v.roundToInt())) }
-                    },
-                    valueRange = 20f..220f
-                )
-                Text("Tint mode", style = MaterialTheme.typography.labelLarge)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TintMode.entries.forEach { mode ->
-                        FilterChip(
-                            selected = config.tint.mode == mode,
-                            onClick = { onUpdate { it.copy(tint = it.tint.copy(mode = mode)) } },
-                            label = { Text(mode.key) }
-                        )
+                    ChipOption("Stock Samsung", config.blur.mode == BlurMode.STOCK) {
+                        onUpdate { it.copy(blur = it.blur.copy(mode = BlurMode.STOCK)) }
+                    }
+                    ChipOption("Transparent (0%)", config.blur.mode == BlurMode.TRANSPARENT) {
+                        onUpdate { it.copy(blur = it.blur.copy(mode = BlurMode.TRANSPARENT)) }
                     }
                 }
-                Text("Scrim alpha: ${(config.tint.scrimAlpha * 100).roundToInt()}%")
+
+                if (config.blur.mode == BlurMode.PIXEL) {
+                    HorizontalDivider(Modifier.padding(vertical = 4.dp))
+                    Text("Max blur radius: ${config.blur.maxRadiusPx} px")
+                    Slider(
+                        value = config.blur.maxRadiusPx.toFloat(),
+                        onValueChange = { v ->
+                            onUpdate { it.copy(blur = it.blur.copy(maxRadiusPx = v.roundToInt())) }
+                        },
+                        valueRange = 20f..240f
+                    )
+                    Text(String.format(Locale.US, "Backdrop saturation: %.2fx", config.blur.saturation))
+                    Slider(
+                        value = config.blur.saturation,
+                        onValueChange = { v ->
+                            onUpdate { it.copy(blur = it.blur.copy(saturation = v)) }
+                        },
+                        valueRange = 0.70f..1.85f
+                    )
+                    Text(String.format(Locale.US, "Expansion curve exponent: %.2f", config.blur.curveExponent))
+                    Slider(
+                        value = config.blur.curveExponent,
+                        onValueChange = { v ->
+                            onUpdate { it.copy(blur = it.blur.copy(curveExponent = v)) }
+                        },
+                        valueRange = 0.40f..1.60f
+                    )
+                }
+            }
+
+            SectionCard(title = "Shade & Material You Tint") {
+                Text("Tint source", style = MaterialTheme.typography.labelLarge)
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    ChipOption("Material You", config.tint.mode == TintMode.MATERIAL_YOU) {
+                        onUpdate { it.copy(tint = it.tint.copy(mode = TintMode.MATERIAL_YOU)) }
+                    }
+                    ChipOption("Custom Color", config.tint.mode == TintMode.CUSTOM) {
+                        onUpdate { it.copy(tint = it.tint.copy(mode = TintMode.CUSTOM)) }
+                    }
+                    ChipOption("None", config.tint.mode == TintMode.NONE) {
+                        onUpdate { it.copy(tint = it.tint.copy(mode = TintMode.NONE)) }
+                    }
+                }
+
+                if (config.tint.mode != TintMode.NONE) {
+                    Text("Shade scrim tint strength: ${(config.tint.scrimAlpha * 100).roundToInt()}%")
+                    Slider(
+                        value = config.tint.scrimAlpha,
+                        onValueChange = { v ->
+                            onUpdate { it.copy(tint = it.tint.copy(scrimAlpha = v)) }
+                        },
+                        valueRange = 0.05f..0.85f
+                    )
+                }
+
+                Text("QS tile surface opacity: ${(config.tint.tileSurfaceAlpha * 100).roundToInt()}%")
                 Slider(
-                    value = config.tint.scrimAlpha,
+                    value = config.tint.tileSurfaceAlpha,
                     onValueChange = { v ->
-                        onUpdate { it.copy(tint = it.tint.copy(scrimAlpha = v)) }
+                        onUpdate { it.copy(tint = it.tint.copy(tileSurfaceAlpha = v)) }
                     },
-                    valueRange = 0f..0.75f
+                    valueRange = 0.35f..1.0f
                 )
+
+                if (config.tint.mode == TintMode.CUSTOM) {
+                    HorizontalDivider(Modifier.padding(vertical = 4.dp))
+                    ColorPickerSection(
+                        colorArgb = config.tint.customColorArgb,
+                        tileRadiusDp = config.styling.tileCornerRadiusDp,
+                        onColorChange = { newColor ->
+                            onUpdate { it.copy(tint = it.tint.copy(customColorArgb = newColor)) }
+                        }
+                    )
+                }
+            }
+
+            SectionCard(title = "Pixel Layout & Geometry") {
+                SwitchRow(
+                    title = "Style QS Tiles",
+                    checked = config.styling.styleTiles,
+                    onCheckedChange = { v ->
+                        onUpdate { it.copy(styling = it.styling.copy(styleTiles = v)) }
+                    }
+                )
+                if (config.styling.styleTiles) {
+                    Text("Tile corner radius: ${config.styling.tileCornerRadiusDp.roundToInt()} dp")
+                    Slider(
+                        value = config.styling.tileCornerRadiusDp,
+                        onValueChange = { v ->
+                            onUpdate { it.copy(styling = it.styling.copy(tileCornerRadiusDp = v)) }
+                        },
+                        valueRange = 10f..40f
+                    )
+                }
+
+                HorizontalDivider(Modifier.padding(vertical = 4.dp))
+                SwitchRow(
+                    title = "Style QS Bars (Brightness & Containers)",
+                    checked = config.styling.styleQsBars,
+                    onCheckedChange = { v ->
+                        onUpdate { it.copy(styling = it.styling.copy(styleQsBars = v)) }
+                    }
+                )
+                if (config.styling.styleQsBars) {
+                    Text("Bar corner radius: ${config.styling.barCornerRadiusDp.roundToInt()} dp")
+                    Slider(
+                        value = config.styling.barCornerRadiusDp,
+                        onValueChange = { v ->
+                            onUpdate { it.copy(styling = it.styling.copy(barCornerRadiusDp = v)) }
+                        },
+                        valueRange = 10f..36f
+                    )
+                }
+
+                HorizontalDivider(Modifier.padding(vertical = 4.dp))
+                SwitchRow(
+                    title = "Style Notification Cards",
+                    checked = config.styling.styleNotifications,
+                    onCheckedChange = { v ->
+                        onUpdate { it.copy(styling = it.styling.copy(styleNotifications = v)) }
+                    }
+                )
+                if (config.styling.styleNotifications) {
+                    SwitchRow(
+                        title = "Tint notification surfaces",
+                        checked = config.styling.tintNotifications,
+                        onCheckedChange = { v ->
+                            onUpdate { it.copy(styling = it.styling.copy(tintNotifications = v)) }
+                        }
+                    )
+                    Text("Outer card radius: ${config.styling.notifCornerRadiusDp.roundToInt()} dp")
+                    Slider(
+                        value = config.styling.notifCornerRadiusDp,
+                        onValueChange = { v ->
+                            onUpdate { it.copy(styling = it.styling.copy(notifCornerRadiusDp = v)) }
+                        },
+                        valueRange = 10f..34f
+                    )
+                    Text("Grouped inner radius: ${config.styling.notifGroupInnerRadiusDp.roundToInt()} dp")
+                    Slider(
+                        value = config.styling.notifGroupInnerRadiusDp,
+                        onValueChange = { v ->
+                            onUpdate { it.copy(styling = it.styling.copy(notifGroupInnerRadiusDp = v)) }
+                        },
+                        valueRange = 2f..16f
+                    )
+                    Text("Card surface opacity: ${(config.styling.notifSurfaceAlpha * 100).roundToInt()}%")
+                    Slider(
+                        value = config.styling.notifSurfaceAlpha,
+                        onValueChange = { v ->
+                            onUpdate { it.copy(styling = it.styling.copy(notifSurfaceAlpha = v)) }
+                        },
+                        valueRange = 0.45f..1.0f
+                    )
+                }
             }
 
             SectionCard(title = "Diagnostics & Safety") {
@@ -161,26 +316,41 @@ private fun DashboardScreen(
                     checked = config.debugLogging,
                     onCheckedChange = { enabled -> onUpdate { it.copy(debugLogging = enabled) } }
                 )
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(4.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = {
-                        onResetSafeMode()
-                        Toast.makeText(context, "Safe Mode token updated", Toast.LENGTH_SHORT).show()
-                    }) {
+                    OutlinedButton(
+                        onClick = {
+                            onResetSafeMode()
+                            Toast.makeText(context, "Safe Mode token updated", Toast.LENGTH_SHORT).show()
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) {
                         Text("Reset Safe Mode")
                     }
-                    Button(onClick = {
-                        val ok = onRestartSystemUi()
-                        val msg = if (ok) "SystemUI restarted" else "Root permission denied"
-                        Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
-                    }) {
+                    Button(
+                        onClick = {
+                            val ok = onRestartSystemUi()
+                            val msg = if (ok) "SystemUI restarted" else "Root permission denied"
+                            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) {
                         Text("Restart SystemUI")
                     }
                 }
             }
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(20.dp))
         }
     }
+}
+
+@Composable
+private fun ChipOption(label: String, selected: Boolean, onClick: () -> Unit) {
+    FilterChip(
+        selected = selected,
+        onClick = onClick,
+        label = { Text(label) }
+    )
 }
 
 @Composable
@@ -224,7 +394,7 @@ private fun SwitchRow(title: String, checked: Boolean, onCheckedChange: (Boolean
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Text(title, style = MaterialTheme.typography.bodyLarge)
+        Text(title, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
         Switch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }

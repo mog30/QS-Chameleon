@@ -10,6 +10,7 @@ import com.mog30.qschameleon.hook.config.SystemUiConfigBridge
 import com.mog30.qschameleon.hook.safety.HookLogger
 import com.mog30.qschameleon.hook.safety.SafeHookRunner
 import com.mog30.qschameleon.hook.skin.SkinRegistry
+import com.mog30.qschameleon.hook.skin.pixel.PixelStyleApplicator
 
 class HookContext(
     val env: OneUiEnvironment,
@@ -21,6 +22,8 @@ class HookContext(
     val blurEngine: BackdropBlurEngine,
     val skinRegistry: SkinRegistry
 ) {
+    val styleApplicator: PixelStyleApplicator = PixelStyleApplicator(this)
+
     val config: ModuleConfig
         get() = configBridge.current
 

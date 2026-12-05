@@ -3,7 +3,9 @@ package com.mog30.qschameleon.data
 import android.content.Context
 import android.content.SharedPreferences
 import com.mog30.qschameleon.core.config.BlurConfig
+import com.mog30.qschameleon.core.config.BlurMode
 import com.mog30.qschameleon.core.config.ConfigKeys
+import com.mog30.qschameleon.core.config.LayoutStylingConfig
 import com.mog30.qschameleon.core.config.ModuleConfig
 import com.mog30.qschameleon.core.config.SkinId
 import com.mog30.qschameleon.core.config.TintConfig
@@ -69,6 +71,17 @@ class ConfigRepository(context: Context) {
         }
     }
 
+    fun resetToPixelDefaults() {
+        val currentToken = _config.value.safeModeResetToken
+        val currentDebug = _config.value.debugLogging
+        update {
+            ModuleConfig(
+                debugLogging = currentDebug,
+                safeModeResetToken = currentToken
+            )
+        }
+    }
+
     fun resetSafeMode() {
         update { it.copy(safeModeResetToken = System.currentTimeMillis()) }
     }
@@ -81,21 +94,40 @@ class ConfigRepository(context: Context) {
     }
 
     private fun readConfig(prefs: SharedPreferences): ModuleConfig {
+        val blurMode = if (prefs.contains(ConfigKeys.BLUR_MODE)) {
+            BlurMode.fromKey(prefs.getString(ConfigKeys.BLUR_MODE, BlurMode.PIXEL.key))
+        } else if (prefs.contains(ConfigKeys.BLUR_ENABLED_LEGACY) && !prefs.getBoolean(ConfigKeys.BLUR_ENABLED_LEGACY, true)) {
+            BlurMode.TRANSPARENT
+        } else {
+            BlurMode.PIXEL
+        }
+
         return ModuleConfig(
             schemaVersion = prefs.getInt(ConfigKeys.SCHEMA_VERSION, ModuleConfig.CURRENT_SCHEMA_VERSION),
             moduleEnabled = prefs.getBoolean(ConfigKeys.MODULE_ENABLED, true),
             skinId = SkinId.fromKey(prefs.getString(ConfigKeys.SKIN_ID, SkinId.PIXEL.key)),
             blur = BlurConfig(
-                enabled = prefs.getBoolean(ConfigKeys.BLUR_ENABLED, true),
-                maxRadiusPx = prefs.getInt(ConfigKeys.BLUR_MAX_RADIUS, 110),
-                saturation = prefs.getFloat(ConfigKeys.BLUR_SATURATION, 1.15f),
-                curveExponent = prefs.getFloat(ConfigKeys.BLUR_CURVE_EXPONENT, 0.85f)
+                mode = blurMode,
+                maxRadiusPx = prefs.getInt(ConfigKeys.BLUR_MAX_RADIUS, 115),
+                saturation = prefs.getFloat(ConfigKeys.BLUR_SATURATION, 1.18f),
+                curveExponent = prefs.getFloat(ConfigKeys.BLUR_CURVE_EXPONENT, 0.82f)
             ),
             tint = TintConfig(
                 mode = TintMode.fromKey(prefs.getString(ConfigKeys.TINT_MODE, TintMode.MATERIAL_YOU.key)),
-                customColorArgb = prefs.getInt(ConfigKeys.TINT_CUSTOM_COLOR, 0xFF1F242D.toInt()),
-                scrimAlpha = prefs.getFloat(ConfigKeys.TINT_SCRIM_ALPHA, 0.32f),
-                tileSurfaceAlpha = prefs.getFloat(ConfigKeys.TINT_TILE_ALPHA, 0.86f)
+                customColorArgb = prefs.getInt(ConfigKeys.TINT_CUSTOM_COLOR, 0xFF1E2638.toInt()),
+                scrimAlpha = prefs.getFloat(ConfigKeys.TINT_SCRIM_ALPHA, 0.36f),
+                tileSurfaceAlpha = prefs.getFloat(ConfigKeys.TINT_TILE_ALPHA, 0.90f)
+            ),
+            styling = LayoutStylingConfig(
+                styleTiles = prefs.getBoolean(ConfigKeys.STYLE_TILES, true),
+                tileCornerRadiusDp = prefs.getFloat(ConfigKeys.TILE_CORNER_RADIUS_DP, 28f),
+                styleQsBars = prefs.getBoolean(ConfigKeys.STYLE_QS_BARS, true),
+                barCornerRadiusDp = prefs.getFloat(ConfigKeys.BAR_CORNER_RADIUS_DP, 26f),
+                styleNotifications = prefs.getBoolean(ConfigKeys.STYLE_NOTIFICATIONS, true),
+                notifCornerRadiusDp = prefs.getFloat(ConfigKeys.NOTIF_CORNER_RADIUS_DP, 24f),
+                notifGroupInnerRadiusDp = prefs.getFloat(ConfigKeys.NOTIF_GROUP_INNER_RADIUS_DP, 6f),
+                notifSurfaceAlpha = prefs.getFloat(ConfigKeys.NOTIF_SURFACE_ALPHA, 0.88f),
+                tintNotifications = prefs.getBoolean(ConfigKeys.TINT_NOTIFICATIONS, true)
             ),
             debugLogging = prefs.getBoolean(ConfigKeys.DEBUG_LOGGING, false),
             safeModeResetToken = prefs.getLong(ConfigKeys.SAFE_MODE_RESET_TOKEN, 0L)
@@ -107,7 +139,7 @@ class ConfigRepository(context: Context) {
             .putInt(ConfigKeys.SCHEMA_VERSION, cfg.schemaVersion)
             .putBoolean(ConfigKeys.MODULE_ENABLED, cfg.moduleEnabled)
             .putString(ConfigKeys.SKIN_ID, cfg.skinId.key)
-            .putBoolean(ConfigKeys.BLUR_ENABLED, cfg.blur.enabled)
+            .putString(ConfigKeys.BLUR_MODE, cfg.blur.mode.key)
             .putInt(ConfigKeys.BLUR_MAX_RADIUS, cfg.blur.maxRadiusPx)
             .putFloat(ConfigKeys.BLUR_SATURATION, cfg.blur.saturation)
             .putFloat(ConfigKeys.BLUR_CURVE_EXPONENT, cfg.blur.curveExponent)
@@ -115,6 +147,15 @@ class ConfigRepository(context: Context) {
             .putInt(ConfigKeys.TINT_CUSTOM_COLOR, cfg.tint.customColorArgb)
             .putFloat(ConfigKeys.TINT_SCRIM_ALPHA, cfg.tint.scrimAlpha)
             .putFloat(ConfigKeys.TINT_TILE_ALPHA, cfg.tint.tileSurfaceAlpha)
+            .putBoolean(ConfigKeys.STYLE_TILES, cfg.styling.styleTiles)
+            .putFloat(ConfigKeys.TILE_CORNER_RADIUS_DP, cfg.styling.tileCornerRadiusDp)
+            .putBoolean(ConfigKeys.STYLE_QS_BARS, cfg.styling.styleQsBars)
+            .putFloat(ConfigKeys.BAR_CORNER_RADIUS_DP, cfg.styling.barCornerRadiusDp)
+            .putBoolean(ConfigKeys.STYLE_NOTIFICATIONS, cfg.styling.styleNotifications)
+            .putFloat(ConfigKeys.NOTIF_CORNER_RADIUS_DP, cfg.styling.notifCornerRadiusDp)
+            .putFloat(ConfigKeys.NOTIF_GROUP_INNER_RADIUS_DP, cfg.styling.notifGroupInnerRadiusDp)
+            .putFloat(ConfigKeys.NOTIF_SURFACE_ALPHA, cfg.styling.notifSurfaceAlpha)
+            .putBoolean(ConfigKeys.TINT_NOTIFICATIONS, cfg.styling.tintNotifications)
             .putBoolean(ConfigKeys.DEBUG_LOGGING, cfg.debugLogging)
             .putLong(ConfigKeys.SAFE_MODE_RESET_TOKEN, cfg.safeModeResetToken)
             .apply()

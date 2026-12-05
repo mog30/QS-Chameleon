@@ -1,14 +1,19 @@
 package com.mog30.qschameleon.hook.skin.pixel
 
+import com.mog30.qschameleon.core.config.BlurMode
 import com.mog30.qschameleon.core.config.ModuleConfig
 import com.mog30.qschameleon.core.config.SkinId
+import com.mog30.qschameleon.core.config.TintMode
 import com.mog30.qschameleon.core.skin.BackdropFrameSpec
+import com.mog30.qschameleon.core.skin.BarVisualSpec
+import com.mog30.qschameleon.core.skin.NotificationVisualSpec
 import com.mog30.qschameleon.core.skin.QsSkin
 import com.mog30.qschameleon.core.skin.TileVisualSpec
+import com.mog30.qschameleon.core.theme.ColorMath
 import com.mog30.qschameleon.core.theme.ResolvedPalette
 import kotlin.math.pow
+import kotlin.math.roundToInt
 
-// Stage 2 skeleton for Pixel look; Stage 3 calibrates exact curves, Material You scrim balance, and tile layout.
 class PixelSkin : QsSkin {
     override val id: SkinId = SkinId.PIXEL
 
@@ -19,37 +24,81 @@ class PixelSkin : QsSkin {
     ): BackdropFrameSpec {
         val t = expansion.coerceIn(0f, 1f)
         val curved = if (t <= 0f) 0f else t.toDouble().pow(config.blur.curveExponent.toDouble()).toFloat()
-        val radius = if (config.blur.enabled) config.blur.maxRadiusPx * curved else 0f
 
-        // Pixel keeps shadows clean without Samsung's overly washed-out highlights.
-        val minY = if (palette.isNightMode) 4f else 18f
-        val maxY = if (palette.isNightMode) 215f else 248f
+        val radius = when (config.blur.mode) {
+            BlurMode.STOCK -> 0f
+            BlurMode.TRANSPARENT -> 0f
+            BlurMode.PIXEL -> config.blur.maxRadiusPx * curved
+        }
+
+        // Tuned against Pixel Android 16/17 shade: deep dark floor without Samsung's washed-out midtone haze.
+        val minY = if (palette.isNightMode) 4f else 24f
+        val maxY = if (palette.isNightMode) 202f else 246f
+        val toneCurve = if (palette.isNightMode) -5f else 6f
+
+        val scrimArgb = if (config.tint.mode == TintMode.NONE) {
+            0x00000000
+        } else {
+            ColorMath.scaleAlpha(palette.scrimColorArgb, curved)
+        }
 
         return BackdropFrameSpec(
-            blurEnabled = config.blur.enabled,
+            blurMode = config.blur.mode,
             radiusPx = radius,
             saturation = config.blur.saturation,
-            curve = if (palette.isNightMode) 12f else 8f,
+            curve = toneCurve,
             minX = 0f,
             maxX = 255f,
             minY = minY,
             maxY = maxY,
-            scrimColorArgb = palette.scrimColorArgb,
-            scrimAlpha = config.tint.scrimAlpha * curved
+            tintedScrimArgb = scrimArgb
         )
     }
 
     override fun computeTileSpec(
-        isActive: Boolean,
+        tileState: Int,
         palette: ResolvedPalette,
         config: ModuleConfig
     ): TileVisualSpec {
+        val isActive = tileState == QsSkin.TILE_STATE_ACTIVE
+        val isUnavailable = tileState == QsSkin.TILE_STATE_UNAVAILABLE
+        val bg = when {
+            isActive -> palette.tileActiveArgb
+            isUnavailable -> palette.tileDisabledArgb
+            else -> palette.tileInactiveArgb
+        }
+        val fg = if (isActive) palette.labelOnActiveArgb else palette.labelOnInactiveArgb
+        val subFg = if (isActive) palette.subLabelOnActiveArgb else palette.subLabelOnInactiveArgb
+
         return TileVisualSpec(
-            cornerRadiusDp = 28f,
-            backgroundArgb = if (isActive) palette.tileActiveArgb else palette.tileInactiveArgb,
-            labelColorArgb = if (isActive) palette.labelOnActiveArgb else palette.labelOnInactiveArgb,
-            horizontalPaddingDp = 16f,
-            verticalPaddingDp = 12f
+            cornerRadiusDp = config.styling.tileCornerRadiusDp,
+            backgroundArgb = bg,
+            iconTintArgb = if (isUnavailable) ColorMath.scaleAlpha(fg, 0.45f) else fg,
+            labelColorArgb = if (isUnavailable) ColorMath.scaleAlpha(fg, 0.45f) else fg,
+            subLabelColorArgb = if (isUnavailable) ColorMath.scaleAlpha(subFg, 0.45f) else subFg
+        )
+    }
+
+    override fun computeBarSpec(
+        palette: ResolvedPalette,
+        config: ModuleConfig
+    ): BarVisualSpec {
+        return BarVisualSpec(
+            cornerRadiusDp = config.styling.barCornerRadiusDp,
+            containerArgb = palette.barContainerArgb,
+            sliderTrackActiveArgb = palette.accentArgb
+        )
+    }
+
+    override fun computeNotificationSpec(
+        palette: ResolvedPalette,
+        config: ModuleConfig
+    ): NotificationVisualSpec {
+        return NotificationVisualSpec(
+            outerCornerRadiusDp = config.styling.notifCornerRadiusDp,
+            innerGroupCornerRadiusDp = config.styling.notifGroupInnerRadiusDp,
+            surfaceArgb = palette.notifSurfaceArgb or 0xFF000000.toInt(),
+            alphaInt = (config.styling.notifSurfaceAlpha.coerceIn(0f, 1f) * 255f).roundToInt()
         )
     }
 }

@@ -1,11 +1,12 @@
 package com.mog30.qschameleon.core.skin
 
+import com.mog30.qschameleon.core.config.BlurMode
 import com.mog30.qschameleon.core.config.ModuleConfig
 import com.mog30.qschameleon.core.config.SkinId
 import com.mog30.qschameleon.core.theme.ResolvedPalette
 
 data class BackdropFrameSpec(
-    val blurEnabled: Boolean,
+    val blurMode: BlurMode,
     val radiusPx: Float,
     val saturation: Float,
     val curve: Float,
@@ -13,16 +14,28 @@ data class BackdropFrameSpec(
     val maxX: Float,
     val minY: Float,
     val maxY: Float,
-    val scrimColorArgb: Int,
-    val scrimAlpha: Float
+    val tintedScrimArgb: Int
 )
 
 data class TileVisualSpec(
     val cornerRadiusDp: Float,
     val backgroundArgb: Int,
+    val iconTintArgb: Int,
     val labelColorArgb: Int,
-    val horizontalPaddingDp: Float,
-    val verticalPaddingDp: Float
+    val subLabelColorArgb: Int
+)
+
+data class BarVisualSpec(
+    val cornerRadiusDp: Float,
+    val containerArgb: Int,
+    val sliderTrackActiveArgb: Int
+)
+
+data class NotificationVisualSpec(
+    val outerCornerRadiusDp: Float,
+    val innerGroupCornerRadiusDp: Float,
+    val surfaceArgb: Int,
+    val alphaInt: Int
 )
 
 // Extension point for Stage 4 local AGSL shaders (ColorOS Liquid Glass).
@@ -33,6 +46,7 @@ interface SurfaceOverlayRenderer {
 
 interface QsSkin {
     val id: SkinId
+
     fun computeBackdrop(
         expansion: Float,
         palette: ResolvedPalette,
@@ -40,10 +54,26 @@ interface QsSkin {
     ): BackdropFrameSpec
 
     fun computeTileSpec(
-        isActive: Boolean,
+        tileState: Int,
         palette: ResolvedPalette,
         config: ModuleConfig
     ): TileVisualSpec
 
+    fun computeBarSpec(
+        palette: ResolvedPalette,
+        config: ModuleConfig
+    ): BarVisualSpec
+
+    fun computeNotificationSpec(
+        palette: ResolvedPalette,
+        config: ModuleConfig
+    ): NotificationVisualSpec
+
     fun createSurfaceOverlayRenderer(): SurfaceOverlayRenderer? = null
+
+    companion object {
+        const val TILE_STATE_UNAVAILABLE = 0
+        const val TILE_STATE_INACTIVE = 1
+        const val TILE_STATE_ACTIVE = 2
+    }
 }
