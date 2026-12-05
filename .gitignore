@@ -1,0 +1,20 @@
+# Local SystemUI dumps (never commit proprietary APKs)
+dumps/
+*.apk
+*.dex
+*.odex
+*.vdex
+
+# Gradle & Android Studio
+.gradle/
+build/
+*/build/
+local.properties
+.idea/
+*.iml
+.cxx/
+captures/
+.navigation/
+output.json
+*.jks
+*.keystore
